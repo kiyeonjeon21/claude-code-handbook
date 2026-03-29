@@ -918,15 +918,57 @@
       tagSuggestions.classList.remove('visible');
     }
 
+    // ===== NOTIFICATIONS =====
+    function requestNotificationPermission() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }
+
+    function showNotification() {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const labels = { focus: 'Focus 완료!', shortBreak: '짧은 휴식 끝!', longBreak: '긴 휴식 끝!' };
+        new Notification('Pomodoro', { body: labels[state.mode] || 'Timer complete' });
+      }
+    }
+
+    function playNotificationSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const frequencies = [523.25, 659.25, 783.99]; // C5, E5, G5
+        frequencies.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.frequency.value = freq;
+          osc.type = 'sine';
+          gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.3);
+          osc.start(ctx.currentTime + i * 0.15);
+          osc.stop(ctx.currentTime + i * 0.15 + 0.3);
+        });
+      } catch (e) {
+        // Web Audio not supported, skip
+      }
+    }
+
+    function updateTabTitle() {
+      if (state.status === 'running') {
+        const modeLabel = state.mode === 'focus' ? 'Focus' : 'Break';
+        document.title = `${formatTime(state.remainingMs)} - ${modeLabel} | Pomodoro`;
+      } else {
+        document.title = 'Pomodoro';
+      }
+    }
+
     // Stub functions (implemented in later tasks)
-    function updateTabTitle() {}
-    function playNotificationSound() {}
-    function showNotification() {}
     function saveSession(completed) {}
     function saveSettings() {}
     function loadData() { return { sessions: [], settings: {} }; }
 
     // ===== INIT =====
+    requestNotificationPermission();
     renderAll();
   </script>
 </body>
