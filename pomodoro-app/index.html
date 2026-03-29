@@ -118,6 +118,10 @@
       transition: stroke-dashoffset 0.5s ease, stroke 0.3s;
     }
 
+    .timer-ring .progress.break-mode {
+      stroke: var(--success);
+    }
+
     .timer-time {
       position: absolute;
       top: 50%;
@@ -707,14 +711,19 @@
         } else {
           state.mode = 'shortBreak';
         }
-      } else {
-        state.mode = 'focus';
-      }
 
-      state.status = 'idle';
-      state.totalMs = getDurationMs();
-      state.remainingMs = state.totalMs;
-      renderAll();
+        state.totalMs = getDurationMs();
+        state.remainingMs = state.totalMs;
+        renderAll();
+        startTimer();  // auto-start break
+      } else {
+        // break completed -> go to focus, wait for manual start
+        state.mode = 'focus';
+        state.status = 'idle';
+        state.totalMs = getDurationMs();
+        state.remainingMs = state.totalMs;
+        renderAll();
+      }
     }
 
     // ===== PRESETS =====
