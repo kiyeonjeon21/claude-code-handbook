@@ -520,10 +520,10 @@
         </div>
 
         <div class="presets" id="presets">
-          <button class="preset-btn active" onclick="selectPreset('classic')">25/5</button>
-          <button class="preset-btn" onclick="selectPreset('deepwork')">50/10</button>
-          <button class="preset-btn" onclick="selectPreset('sprint')">15/3</button>
-          <button class="preset-btn" onclick="selectPreset('custom')">Custom</button>
+          <button class="preset-btn active" data-preset="classic" onclick="selectPreset('classic')">25/5</button>
+          <button class="preset-btn" data-preset="deepwork" onclick="selectPreset('deepwork')">50/10</button>
+          <button class="preset-btn" data-preset="sprint" onclick="selectPreset('sprint')">15/3</button>
+          <button class="preset-btn" data-preset="custom" onclick="selectPreset('custom')">Custom</button>
         </div>
 
         <div class="custom-modal" id="customModal">
@@ -753,15 +753,181 @@
       renderAll();
     }
 
+    // ===== RENDERING =====
+    function formatTime(ms) {
+      const totalSec = Math.ceil(ms / 1000);
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function renderTimer() {
+      document.getElementById('timerTime').textContent = formatTime(state.remainingMs);
+
+      const ring = document.getElementById('progressRing');
+      const circumference = 2 * Math.PI * 90;
+      const progress = state.remainingMs / state.totalMs;
+      ring.style.strokeDashoffset = circumference * (1 - progress);
+
+      const isBreak = state.mode !== 'focus';
+      ring.classList.toggle('break-mode', isBreak);
+    }
+
+    function renderControls() {
+      const btn = document.getElementById('btnStart');
+      const isBreak = state.mode !== 'focus';
+
+      if (state.status === 'running') {
+        btn.textContent = 'Pause';
+      } else if (state.status === 'paused') {
+        btn.textContent = 'Resume';
+      } else {
+        btn.textContent = 'Start';
+      }
+
+      btn.classList.toggle('break-mode', isBreak);
+    }
+
+    function renderStatus() {
+      const el = document.getElementById('timerStatus');
+      const labels = { focus: 'Focus', shortBreak: 'Short Break', longBreak: 'Long Break' };
+      el.textContent = labels[state.mode];
+      el.className = 'timer-status ' + (state.mode === 'focus' ? 'focus' : 'break');
+    }
+
+    function renderPresets() {
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.preset === state.activePreset);
+      });
+    }
+
+    function renderSessionDots() {
+      const p = getPreset();
+      const dotsEl = document.getElementById('sessionDots');
+      const labelEl = document.getElementById('sessionLabel');
+      const remaining = p.sessionsBeforeLong - state.completedInCycle;
+      labelEl.textContent = `Long break까지 ${remaining}세션 남음`;
+
+      dotsEl.innerHTML = '';
+      for (let i = 0; i < p.sessionsBeforeLong; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'session-dot' + (i < state.completedInCycle ? ' filled' : '');
+        dotsEl.appendChild(dot);
+      }
+    }
+
+    function renderHistory() {
+      const data = loadData();
+      const today = new Date().toISOString().slice(0, 10);
+      const todaySessions = data.sessions.filter(s => s.startedAt.slice(0, 10) === today);
+
+      const listEl = document.getElementById('sessionList');
+      const summaryEl = document.getElementById('historySummary');
+
+      if (todaySessions.length === 0) {
+        listEl.innerHTML = '<div class="empty-history">아직 기록이 없습니다</div>';
+        summaryEl.innerHTML = '';
+        return;
+      }
+
+      listEl.innerHTML = todaySessions.map(s => `
+        <div class="session-item">
+          <span class="session-tag">${escapeHtml(s.tag)}</span>
+          <div class="session-meta">
+            <span class="session-time">${s.focusMinutes}분</span>
+            <span class="session-status ${s.completed ? 'completed' : 'interrupted'}">
+              ${s.completed ? '완료' : '중단'}
+            </span>
+          </div>
+        </div>
+      `).join('');
+
+      const totalSessions = todaySessions.length;
+      const completedSessions = todaySessions.filter(s => s.completed).length;
+      const totalMinutes = todaySessions.reduce((sum, s) => sum + s.focusMinutes, 0);
+
+      const tagCounts = {};
+      todaySessions.forEach(s => {
+        tagCounts[s.tag] = (tagCounts[s.tag] || 0) + 1;
+      });
+      const topTag = Object.entries(tagCounts).sort((a, b) => b[1] - a[1])[0];
+
+      summaryEl.innerHTML = `
+        <div class="summary-row">
+          <span>총 세션</span>
+          <span class="summary-value">${completedSessions} / ${totalSessions}</span>
+        </div>
+        <div class="summary-row">
+          <span>총 집중 시간</span>
+          <span class="summary-value">${totalMinutes}분</span>
+        </div>
+        <div class="summary-row">
+          <span>최다 태그</span>
+          <span class="summary-value">${escapeHtml(topTag[0])} (${topTag[1]}회)</span>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderTimer();
+      renderControls();
+      renderStatus();
+      renderPresets();
+      renderSessionDots();
+      renderHistory();
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ===== TAG AUTOCOMPLETE =====
+    const tagInput = document.getElementById('tagInput');
+    const tagSuggestions = document.getElementById('tagSuggestions');
+
+    tagInput.addEventListener('input', () => {
+      const val = tagInput.value.trim().toLowerCase();
+      if (!val) {
+        tagSuggestions.classList.remove('visible');
+        return;
+      }
+
+      const data = loadData();
+      const allTags = [...new Set(data.sessions.map(s => s.tag))];
+      const matches = allTags.filter(t => t.toLowerCase().includes(val));
+
+      if (matches.length === 0) {
+        tagSuggestions.classList.remove('visible');
+        return;
+      }
+
+      tagSuggestions.innerHTML = matches.map(t =>
+        `<div class="tag-suggestion" onclick="pickTag('${escapeHtml(t)}')">${escapeHtml(t)}</div>`
+      ).join('');
+      tagSuggestions.classList.add('visible');
+    });
+
+    tagInput.addEventListener('blur', () => {
+      setTimeout(() => tagSuggestions.classList.remove('visible'), 150);
+    });
+
+    function pickTag(tag) {
+      tagInput.value = tag;
+      tagSuggestions.classList.remove('visible');
+    }
+
     // Stub functions (implemented in later tasks)
-    function renderTimer() {}
-    function renderControls() {}
-    function renderAll() {}
     function updateTabTitle() {}
     function playNotificationSound() {}
     function showNotification() {}
     function saveSession(completed) {}
     function saveSettings() {}
+    function loadData() { return { sessions: [], settings: {} }; }
+
+    // ===== INIT =====
+    renderAll();
   </script>
 </body>
 </html>
