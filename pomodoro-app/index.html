@@ -600,7 +600,168 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    // JS will be added in subsequent tasks
+    // ===== STATE =====
+    const PRESETS = {
+      classic:  { focus: 25, shortBreak: 5,  longBreak: 15, sessionsBeforeLong: 4 },
+      deepwork: { focus: 50, shortBreak: 10, longBreak: 30, sessionsBeforeLong: 4 },
+      sprint:   { focus: 15, shortBreak: 3,  longBreak: 10, sessionsBeforeLong: 4 }
+    };
+
+    let state = {
+      mode: 'focus',           // 'focus' | 'shortBreak' | 'longBreak'
+      status: 'idle',          // 'idle' | 'running' | 'paused'
+      activePreset: 'classic',
+      customPreset: { focus: 30, shortBreak: 5, longBreak: 15, sessionsBeforeLong: 4 },
+      completedInCycle: 0,
+      remainingMs: 25 * 60 * 1000,
+      totalMs: 25 * 60 * 1000,
+      sessionStartedAt: null,
+      currentTag: ''
+    };
+
+    let timerInterval = null;
+    let lastTick = null;
+
+    function getPreset() {
+      if (state.activePreset === 'custom') return state.customPreset;
+      return PRESETS[state.activePreset];
+    }
+
+    function getDurationMs() {
+      const p = getPreset();
+      if (state.mode === 'focus') return p.focus * 60 * 1000;
+      if (state.mode === 'shortBreak') return p.shortBreak * 60 * 1000;
+      return p.longBreak * 60 * 1000;
+    }
+
+    // ===== TIMER ENGINE =====
+    function toggleTimer() {
+      if (state.status === 'idle' || state.status === 'paused') {
+        startTimer();
+      } else if (state.status === 'running') {
+        pauseTimer();
+      }
+    }
+
+    function startTimer() {
+      if (state.status === 'idle') {
+        state.currentTag = document.getElementById('tagInput').value.trim() || '미분류';
+        state.sessionStartedAt = new Date().toISOString();
+      }
+      state.status = 'running';
+      lastTick = Date.now();
+      timerInterval = setInterval(tick, 200);
+      renderControls();
+    }
+
+    function pauseTimer() {
+      state.status = 'paused';
+      clearInterval(timerInterval);
+      timerInterval = null;
+      renderControls();
+    }
+
+    function resetTimer() {
+      if (state.status === 'running' && state.mode === 'focus') {
+        saveSession(false);
+      }
+      clearInterval(timerInterval);
+      timerInterval = null;
+      state.status = 'idle';
+      state.mode = 'focus';
+      state.totalMs = getDurationMs();
+      state.remainingMs = state.totalMs;
+      state.sessionStartedAt = null;
+      renderAll();
+    }
+
+    function tick() {
+      const now = Date.now();
+      const elapsed = now - lastTick;
+      lastTick = now;
+      state.remainingMs -= elapsed;
+
+      if (state.remainingMs <= 0) {
+        state.remainingMs = 0;
+        clearInterval(timerInterval);
+        timerInterval = null;
+        onTimerComplete();
+      }
+
+      renderTimer();
+      updateTabTitle();
+    }
+
+    function onTimerComplete() {
+      playNotificationSound();
+      showNotification();
+
+      if (state.mode === 'focus') {
+        saveSession(true);
+        state.completedInCycle++;
+
+        const p = getPreset();
+        if (state.completedInCycle >= p.sessionsBeforeLong) {
+          state.mode = 'longBreak';
+          state.completedInCycle = 0;
+        } else {
+          state.mode = 'shortBreak';
+        }
+      } else {
+        state.mode = 'focus';
+      }
+
+      state.status = 'idle';
+      state.totalMs = getDurationMs();
+      state.remainingMs = state.totalMs;
+      renderAll();
+    }
+
+    // ===== PRESETS =====
+    function selectPreset(name) {
+      if (state.status !== 'idle') return;
+
+      state.activePreset = name;
+
+      if (name === 'custom') {
+        document.getElementById('customModal').classList.add('visible');
+      } else {
+        document.getElementById('customModal').classList.remove('visible');
+        state.mode = 'focus';
+        state.totalMs = getDurationMs();
+        state.remainingMs = state.totalMs;
+        state.completedInCycle = 0;
+      }
+
+      saveSettings();
+      renderAll();
+    }
+
+    function applyCustom() {
+      state.customPreset = {
+        focus: parseInt(document.getElementById('customFocus').value) || 30,
+        shortBreak: parseInt(document.getElementById('customShortBreak').value) || 5,
+        longBreak: parseInt(document.getElementById('customLongBreak').value) || 15,
+        sessionsBeforeLong: parseInt(document.getElementById('customSessions').value) || 4
+      };
+      document.getElementById('customModal').classList.remove('visible');
+      state.mode = 'focus';
+      state.totalMs = getDurationMs();
+      state.remainingMs = state.totalMs;
+      state.completedInCycle = 0;
+      saveSettings();
+      renderAll();
+    }
+
+    // Stub functions (implemented in later tasks)
+    function renderTimer() {}
+    function renderControls() {}
+    function renderAll() {}
+    function updateTabTitle() {}
+    function playNotificationSound() {}
+    function showNotification() {}
+    function saveSession(completed) {}
+    function saveSettings() {}
   </script>
 </body>
 </html>
