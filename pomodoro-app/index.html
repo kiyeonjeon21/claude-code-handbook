@@ -569,9 +569,9 @@
         <div class="history-header">
           <h3>오늘의 기록</h3>
           <div class="history-actions">
-            <button class="btn-icon" onclick="exportHistory()" title="Export">&#x2913;</button>
+            <button class="btn-icon" onclick="exportData()" title="Export">&#x2913;</button>
             <button class="btn-icon" onclick="document.getElementById('importInput').click()" title="Import">&#x2912;</button>
-            <input type="file" id="importInput" accept=".json" style="display:none" onchange="importHistory(event)">
+            <input type="file" id="importInput" accept=".json" style="display:none" onchange="importData(event)">
           </div>
         </div>
 
@@ -962,13 +962,148 @@
       }
     }
 
-    // Stub functions (implemented in later tasks)
-    function saveSession(completed) {}
-    function saveSettings() {}
-    function loadData() { return { sessions: [], settings: {} }; }
+    // ===== DATA / STORAGE =====
+    const STORAGE_KEY = 'pomodoro-data';
+
+    function loadData() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || { sessions: [], settings: {} };
+      } catch {
+        return { sessions: [], settings: {} };
+      }
+    }
+
+    function saveData(data) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        showToast('저장 공간이 부족합니다. Export 후 오래된 데이터를 삭제해주세요.');
+      }
+    }
+
+    function saveSession(completed) {
+      const data = loadData();
+      const p = getPreset();
+      data.sessions.push({
+        id: Date.now(),
+        tag: state.currentTag || '미분류',
+        focusMinutes: p.focus,
+        startedAt: state.sessionStartedAt,
+        completedAt: new Date().toISOString(),
+        completed
+      });
+      saveData(data);
+      renderHistory();
+    }
+
+    function saveSettings() {
+      const data = loadData();
+      data.settings = {
+        activePreset: state.activePreset,
+        customPreset: { ...state.customPreset }
+      };
+      saveData(data);
+    }
+
+    function loadSettings() {
+      const data = loadData();
+      if (data.settings && data.settings.activePreset) {
+        state.activePreset = data.settings.activePreset;
+        if (data.settings.customPreset) {
+          state.customPreset = { ...data.settings.customPreset };
+        }
+        state.totalMs = getDurationMs();
+        state.remainingMs = state.totalMs;
+
+        if (state.activePreset === 'custom') {
+          document.getElementById('customFocus').value = state.customPreset.focus;
+          document.getElementById('customShortBreak').value = state.customPreset.shortBreak;
+          document.getElementById('customLongBreak').value = state.customPreset.longBreak;
+          document.getElementById('customSessions').value = state.customPreset.sessionsBeforeLong;
+        }
+      }
+    }
+
+    // ===== EXPORT / IMPORT =====
+    function exportData() {
+      const data = loadData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const date = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `pomodoro-data-${date}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('데이터를 내보냈습니다');
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.sessions || !Array.isArray(imported.sessions)) {
+            showToast('유효하지 않은 파일입니다');
+            return;
+          }
+          const data = loadData();
+          const existingIds = new Set(data.sessions.map(s => s.id));
+          const newSessions = imported.sessions.filter(s => !existingIds.has(s.id));
+          data.sessions = [...data.sessions, ...newSessions];
+          if (imported.settings) {
+            data.settings = imported.settings;
+          }
+          saveData(data);
+          loadSettings();
+          renderAll();
+          showToast(`${newSessions.length}개 세션을 가져왔습니다`);
+        } catch {
+          showToast('유효하지 않은 JSON 파일입니다');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // ===== TOAST =====
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('visible');
+      setTimeout(() => el.classList.remove('visible'), 2500);
+    }
+
+    // ===== KEYBOARD SHORTCUTS =====
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT') return;
+
+      switch (e.code) {
+        case 'Space':
+          e.preventDefault();
+          toggleTimer();
+          break;
+        case 'KeyR':
+          resetTimer();
+          break;
+        case 'Digit1':
+          selectPreset('classic');
+          break;
+        case 'Digit2':
+          selectPreset('deepwork');
+          break;
+        case 'Digit3':
+          selectPreset('sprint');
+          break;
+      }
+    });
 
     // ===== INIT =====
     requestNotificationPermission();
+    loadSettings();
     renderAll();
   </script>
 </body>
