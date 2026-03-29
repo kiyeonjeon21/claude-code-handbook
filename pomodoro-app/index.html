@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pomodoro Timer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: #1a1a22;
+      --surface-hover: #22222e;
+      --surface-active: #2a2a38;
+      --border: #2e2e3a;
+      --text-primary: #e8e8ed;
+      --text-secondary: #8888a0;
+      --text-muted: #55556a;
+      --accent: #6c5ce7;
+      --accent-soft: rgba(108,92,231,0.12);
+      --accent-hover: #7d6ff0;
+      --success: #2ecc71;
+      --success-soft: rgba(46,204,113,0.12);
+      --danger: #e05555;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .app {
+      max-width: 800px;
+      width: 100%;
+    }
+
+    .panels {
+      display: flex;
+      gap: 20px;
+    }
+
+    .panel-timer {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .panel-history {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* Timer Status */
+    .timer-status {
+      font-size: 14px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      transition: color 0.3s;
+    }
+
+    .timer-status.focus {
+      color: var(--accent);
+    }
+
+    .timer-status.break {
+      color: var(--success);
+    }
+
+    /* Timer Ring */
+    .timer-display {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .timer-ring {
+      width: 200px;
+      height: 200px;
+    }
+
+    .timer-ring svg {
+      width: 200px;
+      height: 200px;
+      transform: rotate(-90deg);
+    }
+
+    .timer-ring circle.bg {
+      fill: none;
+      stroke: var(--surface);
+      stroke-width: 6;
+    }
+
+    .timer-ring circle.progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 6;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.5s ease, stroke 0.3s;
+    }
+
+    .timer-time {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 42px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    /* Buttons */
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary.break-mode {
+      background: var(--success);
+    }
+
+    .btn-primary.break-mode:hover {
+      background: #27ae60;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+    }
+
+    .timer-controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Presets */
+    .presets {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .preset-btn {
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .preset-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Custom Modal */
+    .custom-modal {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      width: 100%;
+      max-width: 280px;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .custom-modal.visible {
+      display: flex;
+    }
+
+    .custom-modal label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .custom-modal input[type="number"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      width: 100%;
+    }
+
+    .custom-modal input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Tag Input */
+    .tag-section {
+      width: 100%;
+      max-width: 280px;
+    }
+
+    .tag-input-wrapper {
+      position: relative;
+    }
+
+    .tag-input {
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    .tag-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .tag-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .tag-suggestions {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-top: 4px;
+      max-height: 150px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    .tag-suggestions.visible {
+      display: block;
+    }
+
+    .tag-suggestion {
+      padding: 8px 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .tag-suggestion:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Session Counter */
+    .session-counter {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .session-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .session-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .session-dot.filled {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* History Panel */
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .history-header h3 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .history-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .btn-icon:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Session List */
+    .session-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      overflow-y: auto;
+      max-height: 400px;
+    }
+
+    .session-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      gap: 10px;
+    }
+
+    .session-tag {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .session-meta {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .session-time {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .session-status.completed {
+      color: var(--success);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .session-status.interrupted {
+      color: var(--danger);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    /* History Summary */
+    .history-summary {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .summary-value {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* Empty History */
+    .empty-history {
+      text-align: center;
+      padding: 40px 16px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 20px;
+      font-size: 13px;
+      color: var(--text-primary);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s, transform 0.3s;
+      z-index: 100;
+    }
+
+    .toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .panels {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panels">
+      <!-- Timer Panel -->
+      <div class="panel-timer">
+        <div class="timer-status focus" id="timerStatus">Focus</div>
+
+        <div class="timer-display">
+          <div class="timer-ring">
+            <svg viewBox="0 0 200 200">
+              <circle class="bg" cx="100" cy="100" r="90" />
+              <circle class="progress" id="progressRing" cx="100" cy="100" r="90"
+                stroke-dasharray="565.48" stroke-dashoffset="0" />
+            </svg>
+          </div>
+          <div class="timer-time" id="timerTime">25:00</div>
+        </div>
+
+        <div class="timer-controls">
+          <button class="btn btn-primary" id="btnStart" onclick="toggleTimer()">Start</button>
+          <button class="btn btn-secondary" onclick="resetTimer()">Reset</button>
+        </div>
+
+        <div class="presets" id="presets">
+          <button class="preset-btn active" onclick="selectPreset('classic')">25/5</button>
+          <button class="preset-btn" onclick="selectPreset('deepwork')">50/10</button>
+          <button class="preset-btn" onclick="selectPreset('sprint')">15/3</button>
+          <button class="preset-btn" onclick="selectPreset('custom')">Custom</button>
+        </div>
+
+        <div class="custom-modal" id="customModal">
+          <label>
+            Focus (min)
+            <input type="number" id="customFocus" value="25" min="1" max="120">
+          </label>
+          <label>
+            Short Break (min)
+            <input type="number" id="customShortBreak" value="5" min="1" max="30">
+          </label>
+          <label>
+            Long Break (min)
+            <input type="number" id="customLongBreak" value="15" min="1" max="60">
+          </label>
+          <label>
+            Sessions
+            <input type="number" id="customSessions" value="4" min="1" max="12">
+          </label>
+          <button class="btn btn-primary" onclick="applyCustom()">Apply</button>
+        </div>
+
+        <div class="tag-section">
+          <div class="tag-input-wrapper">
+            <input class="tag-input" id="tagInput" type="text" placeholder="Tag (e.g. work, study)">
+            <div class="tag-suggestions" id="tagSuggestions"></div>
+          </div>
+        </div>
+
+        <div class="session-counter">
+          <span id="sessionLabel">Session 1 / 4</span>
+          <div class="session-dots" id="sessionDots">
+            <div class="session-dot"></div>
+            <div class="session-dot"></div>
+            <div class="session-dot"></div>
+            <div class="session-dot"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- History Panel -->
+      <div class="panel-history">
+        <div class="history-header">
+          <h3>오늘의 기록</h3>
+          <div class="history-actions">
+            <button class="btn-icon" onclick="exportHistory()" title="Export">&#x2913;</button>
+            <button class="btn-icon" onclick="document.getElementById('importInput').click()" title="Import">&#x2912;</button>
+            <input type="file" id="importInput" accept=".json" style="display:none" onchange="importHistory(event)">
+          </div>
+        </div>
+
+        <div class="session-list" id="sessionList">
+          <div class="empty-history">아직 완료된 세션이 없습니다</div>
+        </div>
+
+        <div class="history-summary" id="historySummary">
+          <div class="summary-row">
+            <span>총 집중 시간</span>
+            <span class="summary-value">0분</span>
+          </div>
+          <div class="summary-row">
+            <span>완료 세션</span>
+            <span class="summary-value">0</span>
+          </div>
+          <div class="summary-row">
+            <span>중단 세션</span>
+            <span class="summary-value">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // JS will be added in subsequent tasks
+  </script>
+</body>
+</html>
